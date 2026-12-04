@@ -3566,22 +3566,17 @@ app.post('/api/admin/ai-knowledge', requireAdmin, async (req, res) => {
     }
 });
 
+function getChatLogPersonKey(log) {
+    if (log.userId && log.userId !== 'anonymous' && log.userId !== 'guest') return 'uid_' + log.userId;
+    if (log.userPhone && String(log.userPhone).length >= 7) return 'phone_' + log.userPhone;
+    if (log.sessionId && !String(log.sessionId).startsWith('undefined')) return 'session_' + log.sessionId;
+    if (log.ip && log.ip !== 'local' && log.ip !== '::1') return 'ip_' + log.ip;
+    return 'log_' + (log.id || Math.random());
+}
+
 // Admin Endpoint: Get AI Analytics & Stats (Leo, Jana, Siku 7, Mwezi, Jumla)
 app.get('/api/admin/ai/stats', requireAdmin, async (req, res) => {
     try {
-        let logs = [];
-        if (fsdb) {
-            try {
-                const snap = await fsdb.collection('ai_chat_logs').orderBy('timestamp', 'desc').limit(3000).get();
-                snap.forEach(d => logs.push({ id: d.id, ...d.data() }));
-            } catch (fsErr) {
-                console.warn('Firestore ai_chat_logs fetch notice:', fsErr.message);
-            }
-        }
-        if (logs.length === 0) {
-            logs = getAIChatLogs();
-        }
-
         // East Africa Time (UTC+3) calendar boundaries
         const now = new Date();
         const eatNow = new Date(now.getTime() + (3 * 3600000));
@@ -3589,18 +3584,95 @@ app.get('/api/admin/ai/stats', requireAdmin, async (req, res) => {
         const curMonth = eatNow.getUTCMonth();
         const curDate = eatNow.getUTCDate();
 
-        // Start of today in UTC ms
         const startOfTodayMs = Date.UTC(curYear, curMonth, curDate) - (3 * 3600000);
         const startOfYesterdayMs = startOfTodayMs - (24 * 3600000);
         const startOf7DaysMs = startOfTodayMs - (6 * 24 * 3600000);
         const startOfMonthMs = Date.UTC(curYear, curMonth, 1) - (3 * 3600000);
+        const periodStartIso = new Date(Math.min(startOf7DaysMs, startOfMonthMs)).toISOString();
 
-        function getPersonKey(log) {
-            if (log.userId && log.userId !== 'anonymous' && log.userId !== 'guest') return 'uid_' + log.userId;
-            if (log.userPhone && String(log.userPhone).length >= 7) return 'phone_' + log.userPhone;
-            if (log.sessionId && !String(log.sessionId).startsWith('undefined')) return 'session_' + log.sessionId;
-            if (log.ip && log.ip !== 'local' && log.ip !== '::1') return 'ip_' + log.ip;
-            return 'log_' + (log.id || Math.random());
+        let logs = [];
+        let exactAllTimeMessages = 0;
+        let exactAllTimePeople = 0;
+
+        if (fsdb) {
+            try {
+                const [countSnap, periodSnap, snapshotDoc] = await Promise.all([
+                    fsdb.collection('ai_chat_logs').count().get(),
+                    fsdb.collection('ai_chat_logs')
+                        .where('timestamp', '>=', periodStartIso)
+                        .orderBy('timestamp', 'desc')
+                        .get(),
+                    fsdb.collection('settings').doc('ai_stats_snapshot').get()
+                ]);
+
+                exactAllTimeMessages = countSnap.data().count || 0;
+                periodSnap.forEach(d => logs.push({ id: d.id, ...d.data() }));
+
+                // Compute exact all-time unique people via incremental snapshot
+                const snapData = snapshotDoc.exists ? snapshotDoc.data() : null;
+                if (snapData && Array.isArray(snapData.peopleKeys) && snapData.lastTimestamp) {
+                    const allPeopleSet = new Set(snapData.peopleKeys);
+                    let maxTs = snapData.lastTimestamp;
+                    let deltaDocs = [];
+
+                    if (snapData.lastTimestamp >= periodStartIso) {
+                        deltaDocs = logs.filter(l => (l.timestamp || l.createdAt || '') > snapData.lastTimestamp);
+                    } else {
+                        const deltaSnap = await fsdb.collection('ai_chat_logs')
+                            .where('timestamp', '>', snapData.lastTimestamp)
+                            .select('userId', 'userPhone', 'sessionId', 'ip', 'timestamp', 'createdAt', 'id')
+                            .get();
+                        deltaSnap.forEach(d => deltaDocs.push({ id: d.id, ...d.data() }));
+                    }
+
+                    for (const d of deltaDocs) {
+                        allPeopleSet.add(getChatLogPersonKey(d));
+                        const ts = d.timestamp || d.createdAt;
+                        if (typeof ts === 'string' && ts > maxTs) maxTs = ts;
+                    }
+
+                    exactAllTimePeople = allPeopleSet.size;
+                    if (deltaDocs.length > 0) {
+                        const arr = Array.from(allPeopleSet);
+                        if (Buffer.byteLength(JSON.stringify(arr)) < 850000) {
+                            fsdb.collection('settings').doc('ai_stats_snapshot').set({
+                                peopleKeys: arr,
+                                lastTimestamp: maxTs,
+                                updatedAt: new Date().toISOString()
+                            }).catch(() => {});
+                        }
+                    }
+                } else {
+                    // Initial seed: compute exact unique people across all history once
+                    const allKeysSnap = await fsdb.collection('ai_chat_logs')
+                        .select('userId', 'userPhone', 'sessionId', 'ip', 'timestamp', 'createdAt', 'id')
+                        .get();
+                    const allPeopleSet = new Set();
+                    let maxTs = '';
+                    allKeysSnap.forEach(d => {
+                        const item = { id: d.id, ...d.data() };
+                        allPeopleSet.add(getChatLogPersonKey(item));
+                        const ts = item.timestamp || item.createdAt;
+                        if (typeof ts === 'string' && ts > maxTs) maxTs = ts;
+                    });
+                    exactAllTimePeople = allPeopleSet.size;
+                    if (!exactAllTimeMessages) exactAllTimeMessages = allKeysSnap.size;
+                    const arr = Array.from(allPeopleSet);
+                    if (maxTs && Buffer.byteLength(JSON.stringify(arr)) < 850000) {
+                        fsdb.collection('settings').doc('ai_stats_snapshot').set({
+                            peopleKeys: arr,
+                            lastTimestamp: maxTs,
+                            updatedAt: new Date().toISOString()
+                        }).catch(() => {});
+                    }
+                }
+            } catch (fsErr) {
+                console.warn('Firestore ai_chat_logs fetch notice:', fsErr.message);
+            }
+        }
+
+        if (logs.length === 0 && exactAllTimeMessages === 0) {
+            logs = getAIChatLogs();
         }
 
         const todayUsers = new Set();
@@ -3615,39 +3687,34 @@ app.get('/api/admin/ai/stats', requireAdmin, async (req, res) => {
         const thisMonthUsers = new Set();
         let thisMonthMessages = 0;
 
-        const allTimeUsers = new Set();
-        let allTimeMessages = 0;
+        const fallbackAllTimeUsers = new Set();
+        let fallbackAllTimeMessages = 0;
 
         for (const log of logs) {
             const rawTs = log.timestamp || log.createdAt;
             const ts = rawTs ? new Date(rawTs).getTime() : 0;
             if (!ts || isNaN(ts)) continue;
 
-            const pKey = getPersonKey(log);
+            const pKey = getChatLogPersonKey(log);
 
-            // All time
-            allTimeUsers.add(pKey);
-            allTimeMessages++;
+            fallbackAllTimeUsers.add(pKey);
+            fallbackAllTimeMessages++;
 
-            // Today
             if (ts >= startOfTodayMs) {
                 todayUsers.add(pKey);
                 todayMessages++;
             }
 
-            // Yesterday
             if (ts >= startOfYesterdayMs && ts < startOfTodayMs) {
                 yesterdayUsers.add(pKey);
                 yesterdayMessages++;
             }
 
-            // Last 7 days
             if (ts >= startOf7DaysMs) {
                 last7DaysUsers.add(pKey);
                 last7DaysMessages++;
             }
 
-            // This month
             if (ts >= startOfMonthMs) {
                 thisMonthUsers.add(pKey);
                 thisMonthMessages++;
@@ -3671,7 +3738,10 @@ app.get('/api/admin/ai/stats', requireAdmin, async (req, res) => {
             yesterday: { people: yesterdayUsers.size, messages: yesterdayMessages },
             last7Days: { people: last7DaysUsers.size, messages: last7DaysMessages },
             thisMonth: { people: thisMonthUsers.size, messages: thisMonthMessages },
-            allTime: { people: allTimeUsers.size, messages: allTimeMessages },
+            allTime: {
+                people: exactAllTimePeople || fallbackAllTimeUsers.size,
+                messages: exactAllTimeMessages || fallbackAllTimeMessages
+            },
             recentLogs
         });
     } catch (e) {
