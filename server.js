@@ -3770,6 +3770,131 @@ app.delete('/api/admin/ai-chat-logs', requireAdmin, (req, res) => {
     }
 });
 
+// Admin Endpoint: Reliable Image Upload with automatic multi-host fallback
+app.post('/api/admin/upload-image', requireAdmin, async (req, res) => {
+    try {
+        const { imageBase64, filename = 'upload.jpg', mimeType: rawMime } = req.body || {};
+        if (!imageBase64 || typeof imageBase64 !== 'string') {
+            return res.status(400).json({ success: false, error: 'Hakuna picha iliyotumwa.' });
+        }
+
+        let mimeType = rawMime || 'image/jpeg';
+        let cleanBase64 = imageBase64.trim();
+        const dataUrlMatch = cleanBase64.match(/^data:(image\/[a-zA-Z0-9\+\-\.]+);base64,(.+)$/);
+        if (dataUrlMatch) {
+            mimeType = dataUrlMatch[1];
+            cleanBase64 = dataUrlMatch[2];
+        }
+
+        const buf = Buffer.from(cleanBase64, 'base64');
+        if (!buf.length) {
+            return res.status(400).json({ success: false, error: 'Picha si sahihi (empty data).' });
+        }
+
+        const safeName = String(filename).replace(/[^a-zA-Z0-9._-]/g, '_') || 'upload.jpg';
+        const errors = [];
+
+        // 1. Try Freeimage.host
+        try {
+            const fd = new FormData();
+            fd.append('key', '6d207e02198a847aa98d0a2a901485a5');
+            fd.append('action', 'upload');
+            fd.append('source', new Blob([buf], { type: mimeType }), safeName);
+            fd.append('format', 'json');
+            const r = await fetch('https://freeimage.host/api/1/upload', {
+                method: 'POST',
+                body: fd,
+                signal: AbortSignal.timeout(12000)
+            });
+            const data = await r.json().catch(() => null);
+            const url = data?.image?.url || data?.image?.display_url;
+            if (r.ok && url && url.startsWith('http')) {
+                return res.json({ success: true, url, provider: 'freeimage' });
+            }
+            errors.push('freeimage: ' + (data?.error?.message || r.status));
+        } catch (e) {
+            errors.push('freeimage: ' + e.message);
+        }
+
+        // 2. Try Catbox.moe
+        try {
+            const fd = new FormData();
+            fd.append('reqtype', 'fileupload');
+            fd.append('fileToUpload', new Blob([buf], { type: mimeType }), safeName);
+            const r = await fetch('https://catbox.moe/user/api.php', {
+                method: 'POST',
+                body: fd,
+                signal: AbortSignal.timeout(12000)
+            });
+            const text = (await r.text()).trim();
+            if (r.ok && text.startsWith('https://')) {
+                return res.json({ success: true, url: text, provider: 'catbox' });
+            }
+            errors.push('catbox: ' + (text || r.status));
+        } catch (e) {
+            errors.push('catbox: ' + e.message);
+        }
+
+        // 3. Try ImgBB (as tertiary fallback in case it recovers)
+        try {
+            const fd = new FormData();
+            fd.append('image', new Blob([buf], { type: mimeType }), safeName);
+            const r = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
+                method: 'POST',
+                body: fd,
+                signal: AbortSignal.timeout(8000)
+            });
+            const data = await r.json().catch(() => null);
+            if (r.ok && data?.success && data?.data?.url) {
+                return res.json({ success: true, url: data.data.url, provider: 'imgbb' });
+            }
+            errors.push('imgbb: ' + (data?.error?.message || r.status));
+        } catch (e) {
+            errors.push('imgbb: ' + e.message);
+        }
+
+        // 4. Final unbreakable fallback: store compressed image in Firestore & serve via Edge-cached endpoint
+        if (fsdb && buf.length <= 750 * 1024) {
+            const imgId = 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            await fsdb.collection('uploaded_images').doc(imgId).set({
+                data: cleanBase64,
+                mimeType,
+                size: buf.length,
+                createdAt: new Date().toISOString()
+            });
+            const host = req.get('host');
+            const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+            const url = host ? `${proto}://${host}/api/image/${imgId}` : `/api/image/${imgId}`;
+            return res.json({ success: true, url, provider: 'firestore' });
+        }
+
+        console.error('All image hosts failed:', errors);
+        return res.status(502).json({
+            success: false,
+            error: 'Seva za kuhifadhi picha zimeshindwa kujibu kwa sasa (' + errors.join('; ') + ')'
+        });
+    } catch (e) {
+        console.error('Upload image error:', e);
+        return res.status(500).json({ success: false, error: e.message || 'Hitilafu ya seva wakati wa kupakia picha.' });
+    }
+});
+
+// Public Endpoint: Serve fallback images stored in Firestore with aggressive CDN caching
+app.get('/api/image/:id', async (req, res) => {
+    try {
+        if (!fsdb) return res.status(404).send('Not found');
+        const snap = await fsdb.collection('uploaded_images').doc(req.params.id).get();
+        if (!snap.exists) return res.status(404).send('Image not found');
+        const { data, mimeType } = snap.data() || {};
+        if (!data) return res.status(404).send('Empty image');
+        res.setHeader('Content-Type', mimeType || 'image/jpeg');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+        return res.send(Buffer.from(data, 'base64'));
+    } catch (e) {
+        return res.status(500).send('Error loading image');
+    }
+});
+
 
 if (require.main === module) {
     app.listen(PORT, () => {

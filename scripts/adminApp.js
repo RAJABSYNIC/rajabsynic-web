@@ -121,38 +121,113 @@
                 }
             },
 
-            uploadHelpImage: async function () {
-                const input = document.getElementById('h-thumb-file');
-                if (!input.files || !input.files[0]) return;
-                const status = document.getElementById('h-upload-status');
-                status.innerText = 'Uploading... Please wait.';
-                status.style.color = '#fff';
+            _getAdminToken: async function () {
+                if (auth && auth.currentUser) {
+                    try {
+                        const fresh = await auth.currentUser.getIdToken();
+                        sessionStorage.setItem('rajab_admin_token', fresh);
+                        this.token = fresh;
+                        return fresh;
+                    } catch (_) {}
+                }
+                return this.token || sessionStorage.getItem('rajab_admin_token') || '';
+            },
 
-                const formData = new FormData();
-                formData.append('image', input.files[0]);
+            _prepareImagePayload: function (file) {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onerror = () => reject(new Error('Imeshindwa kusoma faili la picha.'));
+                    reader.onload = (ev) => {
+                        const rawDataUrl = ev.target.result;
+                        const img = new Image();
+                        img.onerror = () => resolve({ dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg' });
+                        img.onload = () => {
+                            const maxDim = 1600;
+                            const needsResize = img.width > maxDim || img.height > maxDim || file.size > 650 * 1024;
+                            if (!needsResize) {
+                                return resolve({ dataUrl: rawDataUrl, mimeType: file.type || 'image/jpeg' });
+                            }
+                            let w = img.width;
+                            let h = img.height;
+                            if (w > maxDim || h > maxDim) {
+                                const scale = Math.min(maxDim / w, maxDim / h);
+                                w = Math.round(w * scale);
+                                h = Math.round(h * scale);
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, w, h);
+                            let outUrl = canvas.toDataURL('image/jpeg', 0.86);
+                            if (outUrl.length > 900 * 1024) {
+                                outUrl = canvas.toDataURL('image/jpeg', 0.72);
+                            }
+                            resolve({ dataUrl: outUrl, mimeType: 'image/jpeg' });
+                        };
+                        img.src = rawDataUrl;
+                    };
+                    reader.readAsDataURL(file);
+                });
+            },
 
+            _uploadImageFile: async function (file) {
+                const { dataUrl, mimeType } = await this._prepareImagePayload(file);
+                const token = await this._getAdminToken();
+                const res = await fetch('/api/admin/upload-image', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { 'Authorization': 'Bearer ' + token } : {})
+                    },
+                    body: JSON.stringify({
+                        imageBase64: dataUrl,
+                        filename: file.name || 'image.jpg',
+                        mimeType
+                    })
+                });
+                const data = await res.json().catch(() => null);
+                if (!res.ok || !data || !data.success || !data.url) {
+                    throw new Error((data && (data.error || data.message)) || `Server error (${res.status})`);
+                }
+                return data.url;
+            },
+
+            _handleStandardUpload: async function ({ input, targetInputId, statusElId, successMsg, clearInput = false }) {
+                if (!input || !input.files || !input.files[0]) return;
+                const status = document.getElementById(statusElId);
+                if (status) {
+                    status.innerText = 'Uploading... Please wait.';
+                    status.style.color = '#fff';
+                }
                 try {
-                    const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    const data = await res.json();
-                    if (data.success) {
-                        document.getElementById('h-thumbnail').value = data.data.url;
+                    const url = await this._uploadImageFile(input.files[0]);
+                    const targetEl = document.getElementById(targetInputId);
+                    if (targetEl) targetEl.value = url;
+                    if (status) {
                         status.innerText = 'Upload Complete!';
                         status.style.color = '#00ff00';
-                        alert('Thumbnail Uploaded Successfully!');
-                    } else {
-                        status.innerText = 'Upload Failed: ' + (data.error ? data.error.message : 'Unknown error');
-                        status.style.color = 'crimson';
-                        alert('Upload Failed: ' + (data.error.message || 'Unknown Error'));
                     }
+                    alert(successMsg);
                 } catch (err) {
-                    console.error(err);
-                    status.innerText = 'Network Error during upload';
-                    status.style.color = 'crimson';
-                    alert('Network Error: Check internet connection');
+                    console.error('Upload error:', err);
+                    if (status) {
+                        status.innerText = 'Upload Failed: ' + (err.message || 'Unknown error');
+                        status.style.color = 'crimson';
+                    }
+                    alert('Imeshindwa kupakia picha: ' + (err.message || 'Jaribu tena.'));
+                } finally {
+                    if (clearInput) input.value = '';
                 }
+            },
+
+            uploadHelpImage: async function () {
+                await this._handleStandardUpload({
+                    input: document.getElementById('h-thumb-file'),
+                    targetInputId: 'h-thumbnail',
+                    statusElId: 'h-upload-status',
+                    successMsg: 'Thumbnail Uploaded Successfully!'
+                });
             },
 
             filterTable: function(tableId, query) {
@@ -551,109 +626,31 @@
             },
 
             uploadImage: async function (input) {
-                if (input.files && input.files[0]) {
-                    const status = document.getElementById('upload-status');
-                    status.innerText = 'Uploading... Please wait.';
-                    status.style.color = '#fff';
-
-                    // Alert to confirm function is running
-                    // alert('Starting Image Upload...'); 
-
-                    const formData = new FormData();
-                    formData.append('image', input.files[0]);
-
-                    try {
-                        const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                            method: 'POST',
-                            body: formData
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                            document.getElementById('c-image').value = data.data.url;
-                            status.innerText = 'Upload Complete!';
-                            status.style.color = '#00ff00';
-                            alert('Image Uploaded Successfully!');
-                        } else {
-                            status.innerText = 'Upload Failed: ' + (data.error ? data.error.message : 'Unknown error');
-                            status.style.color = 'crimson';
-                            alert('Upload Failed: ' + (data.error.message || 'Unknown Error'));
-                        }
-                    } catch (err) {
-                        console.error(err);
-                        status.innerText = 'Network Error during upload';
-                        status.style.color = 'crimson';
-                        alert('Network Error: Check internet connection');
-                    }
-                }
+                await this._handleStandardUpload({
+                    input,
+                    targetInputId: 'c-image',
+                    statusElId: 'upload-status',
+                    successMsg: 'Image Uploaded Successfully!'
+                });
             },
 
             uploadThumbnailImage: async function (input) {
-                if (input.files && input.files[0]) {
-                    const status = document.getElementById('howtoset-thumbnail-upload-status');
-                    status.innerText = 'Uploading... Please wait.';
-                    status.style.color = '#fff';
-
-                    const formData = new FormData();
-                    formData.append('image', input.files[0]);
-
-                    try {
-                        const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                            method: 'POST',
-                            body: formData
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                            document.getElementById('c-howtoset-thumbnail').value = data.data.url;
-                            status.innerText = 'Upload Complete!';
-                            status.style.color = '#00ff00';
-                            alert('Thumbnail Uploaded Successfully!');
-                        } else {
-                            status.innerText = 'Upload Failed: ' + (data.error ? data.error.message : 'Unknown error');
-                            status.style.color = 'crimson';
-                            alert('Upload Failed: ' + (data.error.message || 'Unknown Error'));
-                        }
-                    } catch (err) {
-                        console.error(err);
-                        status.innerText = 'Network Error during upload';
-                        status.style.color = 'crimson';
-                        alert('Network Error: Check internet connection');
-                    }
-                }
+                await this._handleStandardUpload({
+                    input,
+                    targetInputId: 'c-howtoset-thumbnail',
+                    statusElId: 'howtoset-thumbnail-upload-status',
+                    successMsg: 'Thumbnail Uploaded Successfully!'
+                });
             },
 
             uploadLiveImage: async function (input) {
-                if (input.files && input.files[0]) {
-                    const status = document.getElementById('l-upload-status');
-                    status.innerText = 'Uploading... Please wait.';
-                    status.style.color = '#fff';
-
-                    const formData = new FormData();
-                    formData.append('image', input.files[0]);
-
-                    try {
-                        const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                            method: 'POST',
-                            body: formData
-                        });
-                        const data = await res.json();
-                        if (data.success) {
-                            document.getElementById('l-thumbnail').value = data.data.url;
-                            status.innerText = 'Upload Complete!';
-                            status.style.color = '#00ff00';
-                            alert('Image Uploaded Successfully!');
-                        } else {
-                            status.innerText = 'Upload Failed: ' + (data.error ? data.error.message : 'Unknown error');
-                            status.style.color = 'crimson';
-                            alert('Upload Failed: ' + (data.error.message || 'Unknown Error'));
-                        }
-                    } catch (err) {
-                        console.error(err);
-                        status.innerText = 'Network Error during upload';
-                        status.style.color = 'crimson';
-                        alert('Network Error: Check internet connection');
-                    }
-                    input.value = '';
-                }
+                await this._handleStandardUpload({
+                    input,
+                    targetInputId: 'l-thumbnail',
+                    statusElId: 'l-upload-status',
+                    successMsg: 'Image Uploaded Successfully!',
+                    clearInput: true
+                });
             },
 
             openLiveModal: function (id = null) {
@@ -2122,40 +2119,26 @@
                 }
             },
 
-            // Upload image to ImgBB and set the URL
+            // Upload notification image via reliable backend uploader
             handleNotifImageUpload: async function (input) {
-                const file = input.files[0];
+                const file = input.files && input.files[0];
                 if (!file) return;
 
                 const statusEl = document.getElementById('notif-upload-status');
                 statusEl.style.display = 'block';
                 statusEl.style.color = '#9ca3af';
-                statusEl.textContent = '<ion-icon name="time-outline" style="vertical-align: text-bottom;"></ion-icon> Inapakia picha...';
+                statusEl.textContent = 'Inapakia picha...';
 
                 try {
-                    const formData = new FormData();
-                    formData.append('image', file);
-
-                    const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    const data = await res.json();
-
-                    if (data.success) {
-                        const url = data.data.url;
-                        // Set the hidden URL field value
-                        document.getElementById('notif-image').value = url;
-                        statusEl.style.color = '#22c55e';
-                        statusEl.textContent = '<ion-icon name="checkmark-circle-outline" style="vertical-align: text-bottom;"></ion-icon> Picha imepakiwa!';
-                        adminApp.previewNotifImage(url);
-                        setTimeout(() => { statusEl.style.display = 'none'; }, 3000);
-                    } else {
-                        throw new Error('ImgBB upload failed');
-                    }
+                    const url = await this._uploadImageFile(file);
+                    document.getElementById('notif-image').value = url;
+                    statusEl.style.color = '#22c55e';
+                    statusEl.textContent = 'Picha imepakiwa!';
+                    adminApp.previewNotifImage(url);
+                    setTimeout(() => { statusEl.style.display = 'none'; }, 3000);
                 } catch (err) {
                     statusEl.style.color = '#ef4444';
-                    statusEl.textContent = '<ion-icon name="close-circle-outline" style="vertical-align: text-bottom;"></ion-icon> Imeshindwa kupakia: ' + err.message;
+                    statusEl.textContent = 'Imeshindwa kupakia: ' + err.message;
                 }
             },
 
@@ -2793,36 +2776,24 @@
                 if (saveBtn) saveBtn.disabled = true;
 
                 try {
-                    const formData = new FormData();
-                    formData.append('image', file);
-                    const res = await fetch('https://api.imgbb.com/1/upload?key=e4a54b1c8d8e2411273e5036b9f9bf12', {
-                        method: 'POST',
-                        body: formData
-                    });
-                    const data = await res.json();
-                    if (data && data.success && data.data && data.data.url) {
-                        this._aiAttachedImage = data.data.url;
-                        const urlInput = document.getElementById('ai-training-image-url');
-                        if (urlInput) urlInput.value = data.data.url;
+                    const url = await this._uploadImageFile(file);
+                    this._aiAttachedImage = url;
+                    const urlInput = document.getElementById('ai-training-image-url');
+                    if (urlInput) urlInput.value = url;
 
-                        const previewWrap = document.getElementById('ai-training-image-preview-wrap');
-                        const previewImg = document.getElementById('ai-training-preview-img');
-                        const previewLink = document.getElementById('ai-training-preview-link');
-                        if (previewWrap && previewImg) {
-                            previewImg.src = data.data.url;
-                            if (previewLink) previewLink.textContent = data.data.url;
-                            previewWrap.style.display = 'flex';
-                        }
-                        if (statusEl) statusEl.innerHTML = '<span style="color:#00ff80;">Picha imepakiwa kikamilifu!</span>';
-                    } else {
-                        const errMsg = (data && data.error && data.error.message) ? data.error.message : 'Kosa limejitokeza';
-                        if (statusEl) statusEl.innerHTML = '<span style="color:#ef4444;">Imeshindwa: ' + errMsg + '</span>';
-                        alert('Imeshindwa kupakia picha: ' + errMsg);
+                    const previewWrap = document.getElementById('ai-training-image-preview-wrap');
+                    const previewImg = document.getElementById('ai-training-preview-img');
+                    const previewLink = document.getElementById('ai-training-preview-link');
+                    if (previewWrap && previewImg) {
+                        previewImg.src = url;
+                        if (previewLink) previewLink.textContent = url;
+                        previewWrap.style.display = 'flex';
                     }
+                    if (statusEl) statusEl.innerHTML = '<span style="color:#00ff80;">Picha imepakiwa kikamilifu!</span>';
                 } catch (err) {
                     console.error('AI Training Image upload error:', err);
-                    if (statusEl) statusEl.innerHTML = '<span style="color:#ef4444;">Hitilafu ya mtandao wakati wa kupakia.</span>';
-                    alert('Hitilafu ya mtandao wakati wa kupakia picha.');
+                    if (statusEl) statusEl.innerHTML = '<span style="color:#ef4444;">Imeshindwa: ' + (err.message || 'Hitilafu ya mtandao') + '</span>';
+                    alert('Imeshindwa kupakia picha: ' + (err.message || 'Hitilafu ya mtandao'));
                 } finally {
                     if (labelEl) labelEl.textContent = 'Ambatisha Picha ya Kufundishia (Upload Image)';
                     if (saveBtn) saveBtn.disabled = false;
