@@ -509,6 +509,7 @@ class Router {
             ["singida", "katesh"],
             ["songea"],
             ["dodoma", "gairo"],
+            ["mbezi", "kibaha"],
             ["mikumi"]
         ];
         items.sort((a, b) => {
