@@ -442,8 +442,64 @@
 
         <!-- USERS VIEW -->
         <div id="view-users" class="view-section">
-            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom: 20px;">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom: 18px;">
                 <h2 style="margin:0; font-size: 1.5rem;">Manage Users <span id="users-count" style="color:#4ade80; font-size:1rem; font-weight:600;"></span></h2>
+                <button onclick="adminApp.loadVisitorStats()" class="btn-sm btn-edit" style="display:inline-flex; align-items:center; gap:6px; padding:8px 14px; font-size:0.8rem;">
+                    <ion-icon name="refresh-outline"></ion-icon> Sasisha Takwimu
+                </button>
+            </div>
+
+            <!-- Visitor Analytics Cards: Today, Yesterday, 7 Days Ago, Month, Lifetime -->
+            <div class="stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; margin-bottom: 20px;">
+                <div class="stat-card" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:16px; position:relative; overflow:hidden;">
+                    <div style="position:absolute; top:0; left:0; right:0; height:3px; background:#00ff80;"></div>
+                    <div style="color:#9ca3af; font-size:0.73rem; text-transform:uppercase; font-weight:800; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span>TODAY VISITOR</span>
+                        <ion-icon name="today" style="color:#00ff80; font-size:1.2rem;"></ion-icon>
+                    </div>
+                    <div id="visitor-stat-today" style="color:#fff; font-size:1.55rem; font-weight:900; line-height:1.2;">—</div>
+                    <div id="visitor-stat-today-sub" style="color:#6b7280; font-size:0.75rem; margin-top:4px;">Inapakia...</div>
+                </div>
+
+                <div class="stat-card" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:16px; position:relative; overflow:hidden;">
+                    <div style="position:absolute; top:0; left:0; right:0; height:3px; background:#14b8a6;"></div>
+                    <div style="color:#9ca3af; font-size:0.73rem; text-transform:uppercase; font-weight:800; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span>YESTERDAY</span>
+                        <ion-icon name="time" style="color:#14b8a6; font-size:1.2rem;"></ion-icon>
+                    </div>
+                    <div id="visitor-stat-yesterday" style="color:#fff; font-size:1.55rem; font-weight:900; line-height:1.2;">—</div>
+                    <div id="visitor-stat-yesterday-sub" style="color:#6b7280; font-size:0.75rem; margin-top:4px;">Inapakia...</div>
+                </div>
+
+                <div class="stat-card" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:16px; position:relative; overflow:hidden;">
+                    <div style="position:absolute; top:0; left:0; right:0; height:3px; background:#f97316;"></div>
+                    <div style="color:#9ca3af; font-size:0.73rem; text-transform:uppercase; font-weight:800; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span>7 DAYS AGO (SIKU 7)</span>
+                        <ion-icon name="calendar-outline" style="color:#f97316; font-size:1.2rem;"></ion-icon>
+                    </div>
+                    <div id="visitor-stat-7days" style="color:#fff; font-size:1.55rem; font-weight:900; line-height:1.2;">—</div>
+                    <div id="visitor-stat-7days-sub" style="color:#6b7280; font-size:0.75rem; margin-top:4px;">Inapakia...</div>
+                </div>
+
+                <div class="stat-card" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:16px; position:relative; overflow:hidden;">
+                    <div style="position:absolute; top:0; left:0; right:0; height:3px; background:#3b82f6;"></div>
+                    <div style="color:#9ca3af; font-size:0.73rem; text-transform:uppercase; font-weight:800; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span>THIS MONTH</span>
+                        <ion-icon name="calendar" style="color:#3b82f6; font-size:1.2rem;"></ion-icon>
+                    </div>
+                    <div id="visitor-stat-month" style="color:#fff; font-size:1.55rem; font-weight:900; line-height:1.2;">—</div>
+                    <div id="visitor-stat-month-sub" style="color:#6b7280; font-size:0.75rem; margin-top:4px;">Inapakia...</div>
+                </div>
+
+                <div class="stat-card" style="background:#111827; border:1px solid #1f2937; border-radius:12px; padding:16px; position:relative; overflow:hidden;">
+                    <div style="position:absolute; top:0; left:0; right:0; height:3px; background:#a855f7;"></div>
+                    <div style="color:#9ca3af; font-size:0.73rem; text-transform:uppercase; font-weight:800; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <span>LIFETIME</span>
+                        <ion-icon name="infinite" style="color:#a855f7; font-size:1.2rem;"></ion-icon>
+                    </div>
+                    <div id="visitor-stat-lifetime" style="color:#fff; font-size:1.55rem; font-weight:900; line-height:1.2;">—</div>
+                    <div id="visitor-stat-lifetime-sub" style="color:#6b7280; font-size:0.75rem; margin-top:4px;">Inapakia...</div>
+                </div>
             </div>
 
             <div style="background: #1f2937; border: 1px solid #374151; border-radius: 12px; margin-bottom: 20px;">
@@ -1306,7 +1362,7 @@
         </div>
     </div>
 
-<script type="module" src="/scripts/adminApp.js?v=38"></script>
+<script type="module" src="/scripts/adminApp.js?v=39"></script>
 </body>
 
 </html>

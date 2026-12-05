@@ -1091,7 +1091,40 @@
             },
 
             // --- USERS ---
+            loadVisitorStats: async function () {
+                try {
+                    const token = await this._getAdminToken();
+                    const res = await fetch('/api/admin/visitor-stats', {
+                        headers: token ? { 'Authorization': 'Bearer ' + token } : {}
+                    });
+                    const data = await res.json().catch(() => null);
+                    if (!res.ok || !data || !data.success) return;
+
+                    const setVisitorCard = (id, bucket, color, regSuffix) => {
+                        const mainEl = document.getElementById(id);
+                        const subEl = document.getElementById(id + '-sub');
+                        const visitors = (bucket && bucket.visitors) || 0;
+                        const registered = (bucket && bucket.registered) || 0;
+                        if (mainEl) {
+                            mainEl.innerHTML = `${visitors.toLocaleString()} <span style="font-size:0.82rem; font-weight:600; color:${color};">watu</span>`;
+                        }
+                        if (subEl) {
+                            subEl.textContent = `${registered.toLocaleString()} ${regSuffix}`;
+                        }
+                    };
+
+                    setVisitorCard('visitor-stat-today', data.today, '#00ff80', 'waliojisajili leo');
+                    setVisitorCard('visitor-stat-yesterday', data.yesterday, '#14b8a6', 'waliojisajili jana');
+                    setVisitorCard('visitor-stat-7days', data.last7Days, '#f97316', 'waliojisajili siku 7');
+                    setVisitorCard('visitor-stat-month', data.thisMonth, '#3b82f6', 'waliojisajili mwezi huu');
+                    setVisitorCard('visitor-stat-lifetime', data.lifetime, '#a855f7', 'waliojisajili jumla');
+                } catch (e) {
+                    console.warn('Visitor stats notice:', e);
+                }
+            },
+
             loadUsers: async function () {
+                this.loadVisitorStats();
                 const tbody = document.getElementById('users-list');
                 if (!tbody) return;
 

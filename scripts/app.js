@@ -3125,6 +3125,39 @@ const app = {
     },
 
     _startActivityPing: function () {
+        // 1. Track daily unique site visitors (both guests and logged-in users) once per Tanzania day
+        try {
+            const eatDay = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+            let vid = localStorage.getItem('rajabsynic_vid');
+            let isNewVisitor = false;
+            if (!vid) {
+                vid = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                localStorage.setItem('rajabsynic_vid', vid);
+            }
+            if (!localStorage.getItem('rajabsynic_lifetime_counted')) {
+                isNewVisitor = true;
+            }
+            if (localStorage.getItem('rajabsynic_visit_day') !== eatDay) {
+                const user = JSON.parse(localStorage.getItem('user') || '{}');
+                fetch('/api/visitor/ping', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        visitorId: vid,
+                        userId: user.uid || user.id || '',
+                        phone: user.phone || '',
+                        isNewVisitor
+                    })
+                }).then(r => {
+                    if (r.ok) {
+                        localStorage.setItem('rajabsynic_visit_day', eatDay);
+                        localStorage.setItem('rajabsynic_lifetime_counted', '1');
+                    }
+                }).catch(() => {});
+            }
+        } catch (_) {}
+
+        // 2. Active logged-in user heartbeat
         const ping = () => {
             const user = JSON.parse(localStorage.getItem('user') || '{}');
             if (!user.uid && !user.phone) return; // only ping if logged in

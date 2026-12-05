@@ -115,7 +115,8 @@ async function requireAdmin(req, res, next) {
 let fsdb = null;
 try {
     const { initializeApp, cert, getApps } = require('firebase-admin/app');
-    const { getFirestore } = require('firebase-admin/firestore');
+    const { getFirestore, FieldValue } = require('firebase-admin/firestore');
+    var FsFieldValue = FieldValue;
     
     let serviceAccount = null;
     if (process.env.FIREBASE_SERVICE_ACCOUNT_B64) {
@@ -1165,6 +1166,171 @@ app.post('/api/user-ping', async (req, res) => {
         }, { merge: true });
     } catch(e) {}
     res.json({ success: true });
+});
+
+function getEatCalendarInfo(now = new Date()) {
+    const eatMs = now.getTime() + 3 * 3600000;
+    const eatNow = new Date(eatMs);
+    const y = eatNow.getUTCFullYear();
+    const m = eatNow.getUTCMonth();
+    const d = eatNow.getUTCDate();
+    const fmt = (ms) => new Date(ms + 3 * 3600000).toISOString().slice(0, 10);
+
+    const todayMs = Date.UTC(y, m, d) - 3 * 3600000;
+    const yesterdayMs = todayMs - 86400000;
+    const days7Ms = todayMs - 6 * 86400000;
+    const monthMs = Date.UTC(y, m, 1) - 3 * 3600000;
+    const periodStartMs = Math.min(days7Ms, monthMs);
+
+    return {
+        todayKey: fmt(todayMs),
+        yesterdayKey: fmt(yesterdayMs),
+        monthStartKey: fmt(monthMs),
+        periodStartKey: fmt(periodStartMs),
+        todayMs,
+        yesterdayMs,
+        days7Ms,
+        monthMs,
+        periodStartIso: new Date(periodStartMs).toISOString(),
+        toEatKey: (rawTs) => {
+            const t = new Date(rawTs).getTime();
+            return isNaN(t) ? null : fmt(t);
+        }
+    };
+}
+
+const RECENT_VISITOR_PINGS = new Set();
+
+// POST /api/visitor/ping — tracks daily unique visitors (guests + logged-in) with minimal writes
+app.post('/api/visitor/ping', async (req, res) => {
+    if (!fsdb) return res.json({ success: true });
+    try {
+        const { visitorId = '', userId = '', phone = '', isNewVisitor = false } = req.body || {};
+        const { todayKey } = getEatCalendarInfo();
+        const isLoggedIn = Boolean(userId || phone);
+        const dedupId = visitorId || userId || phone || (req.ip || 'anon');
+        const dedupKey = `${todayKey}:${dedupId}`;
+
+        if (!RECENT_VISITOR_PINGS.has(dedupKey)) {
+            if (RECENT_VISITOR_PINGS.size > 15000) RECENT_VISITOR_PINGS.clear();
+            RECENT_VISITOR_PINGS.add(dedupKey);
+
+            const inc = FsFieldValue.increment(1);
+            await fsdb.collection('visitor_stats').doc(`daily_${todayKey}`).set({
+                date: todayKey,
+                visitors: inc,
+                loggedIn: FsFieldValue.increment(isLoggedIn ? 1 : 0),
+                guests: FsFieldValue.increment(isLoggedIn ? 0 : 1),
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+
+            if (isNewVisitor) {
+                const summaryRef = fsdb.collection('visitor_stats').doc('summary');
+                const sumSnap = await summaryRef.get();
+                if (sumSnap.exists) {
+                    await summaryRef.set({
+                        lifetimeVisitors: FsFieldValue.increment(1),
+                        updatedAt: new Date().toISOString()
+                    }, { merge: true });
+                } else {
+                    const uCount = (await fsdb.collection('users').count().get()).data().count || 0;
+                    await summaryRef.set({
+                        lifetimeVisitors: uCount + 1,
+                        updatedAt: new Date().toISOString()
+                    });
+                }
+            }
+        }
+        return res.json({ success: true, day: todayKey });
+    } catch (e) {
+        console.warn('Visitor ping error:', e.message);
+        return res.json({ success: true });
+    }
+});
+
+// GET /api/admin/visitor-stats — Today, Yesterday, Last 7 Days, This Month & Lifetime visitors
+app.get('/api/admin/visitor-stats', requireAdmin, async (req, res) => {
+    try {
+        if (!fsdb) {
+            return res.json({
+                success: true,
+                today: { visitors: 0, registered: 0 },
+                yesterday: { visitors: 0, registered: 0 },
+                last7Days: { visitors: 0, registered: 0 },
+                thisMonth: { visitors: 0, registered: 0 },
+                lifetime: { visitors: 0, registered: 0 }
+            });
+        }
+
+        const cal = getEatCalendarInfo();
+        const [summarySnap, dailySnap, usersCountSnap, recentUsersSnap, recentActSnap] = await Promise.all([
+            fsdb.collection('visitor_stats').doc('summary').get(),
+            fsdb.collection('visitor_stats').where('date', '>=', cal.periodStartKey).get(),
+            fsdb.collection('users').count().get(),
+            fsdb.collection('users').where('joinedAt', '>=', cal.periodStartIso).select('joinedAt').get(),
+            fsdb.collection('activity_logs').where('timestamp', '>=', cal.periodStartIso).select('timestamp').get()
+        ]);
+
+        const totalRegistered = usersCountSnap.data().count || 0;
+        const dailyMap = {};
+        dailySnap.forEach(d => {
+            const data = d.data();
+            if (data.date) dailyMap[data.date] = Number(data.visitors) || 0;
+        });
+
+        const actDayMap = {};
+        recentActSnap.forEach(d => {
+            const key = cal.toEatKey(d.data().timestamp);
+            if (key) actDayMap[key] = (actDayMap[key] || 0) + 1;
+        });
+
+        const regStats = { today: 0, yesterday: 0, last7Days: 0, thisMonth: 0 };
+        recentUsersSnap.forEach(d => {
+            const ts = new Date(d.data().joinedAt).getTime();
+            if (isNaN(ts)) return;
+            if (ts >= cal.todayMs) regStats.today++;
+            if (ts >= cal.yesterdayMs && ts < cal.todayMs) regStats.yesterday++;
+            if (ts >= cal.days7Ms) regStats.last7Days++;
+            if (ts >= cal.monthMs) regStats.thisMonth++;
+        });
+
+        // Build list of date keys for Last 7 Days and This Month
+        const last7Keys = [];
+        for (let i = 0; i < 7; i++) {
+            last7Keys.push(new Date(cal.todayMs - i * 86400000 + 3 * 3600000).toISOString().slice(0, 10));
+        }
+        const monthKeys = [];
+        const todayDayNum = Number(cal.todayKey.slice(8, 10));
+        const monthPrefix = cal.todayKey.slice(0, 8);
+        for (let day = 1; day <= todayDayNum; day++) {
+            monthKeys.push(monthPrefix + String(day).padStart(2, '0'));
+        }
+
+        const dayVisitors = (k) => Math.max(dailyMap[k] || 0, actDayMap[k] || 0);
+        const sumKeys = (keys) => keys.reduce((acc, k) => acc + dayVisitors(k), 0);
+
+        let lifetimeVisitors = totalRegistered;
+        if (summarySnap.exists) {
+            lifetimeVisitors = Math.max(Number(summarySnap.data().lifetimeVisitors) || 0, totalRegistered);
+        } else {
+            fsdb.collection('visitor_stats').doc('summary').set({
+                lifetimeVisitors: totalRegistered,
+                updatedAt: new Date().toISOString()
+            }).catch(() => {});
+        }
+
+        return res.json({
+            success: true,
+            today: { visitors: dayVisitors(cal.todayKey), registered: regStats.today },
+            yesterday: { visitors: dayVisitors(cal.yesterdayKey), registered: regStats.yesterday },
+            last7Days: { visitors: sumKeys(last7Keys), registered: regStats.last7Days },
+            thisMonth: { visitors: sumKeys(monthKeys), registered: regStats.thisMonth },
+            lifetime: { visitors: lifetimeVisitors, registered: totalRegistered }
+        });
+    } catch (e) {
+        console.error('Error generating visitor stats:', e);
+        return res.status(500).json({ success: false, error: e.message });
+    }
 });
 
 // GET /api/user-activity — Admin anaona takwimu za shughuli za watumiaji
