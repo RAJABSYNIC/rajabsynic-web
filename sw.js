@@ -1,4 +1,6 @@
-const CACHE_NAME = 'rajabsynic-v40-pwa';
+const CACHE_NAME = 'rajabsynic-v41-pwa';
+const IMAGE_CACHE = 'rajabsynic-images-v1';
+const IMAGE_HOSTS = ['wsrv.nl', 'i.ibb.co', 'iili.io', 'files.catbox.moe'];
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -29,19 +31,40 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+        keys.filter(key => key !== CACHE_NAME && key !== IMAGE_CACHE).map(key => caches.delete(key))
       );
     })
   );
   self.clients.claim();
 });
 
-// ─── Fetch: network-first, fallback to cache ──────────────────────────────────
+// ─── Fetch: Cache-First for images, Network-First for local app shell ─────────
 self.addEventListener('fetch', (event) => {
-  // Skip non-GET and cross-origin requests (Firebase, CDNs)
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+  const isImageReq = event.request.destination === 'image' ||
+    IMAGE_HOSTS.includes(url.hostname) ||
+    url.pathname.startsWith('/api/image/');
+
+  if (isImageReq) {
+    event.respondWith(
+      caches.open(IMAGE_CACHE).then((cache) => {
+        return cache.match(event.request).then((cached) => {
+          if (cached) return cached;
+          return fetch(event.request).then((networkRes) => {
+            if (networkRes && (networkRes.status === 200 || networkRes.type === 'opaque')) {
+              cache.put(event.request, networkRes.clone()).catch(() => {});
+            }
+            return networkRes;
+          }).catch(() => cached || Response.error());
+        });
+      })
+    );
+    return;
+  }
+
+  // Skip other cross-origin requests and mutable API calls
   if (url.origin !== location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 

@@ -5,6 +5,42 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>RAJABSYNIC - Movies & Games</title>
+    <link rel="preconnect" href="https://wsrv.nl" crossorigin>
+    <link rel="dns-prefetch" href="https://wsrv.nl">
+    <link rel="preconnect" href="https://i.ibb.co" crossorigin>
+    <link rel="dns-prefetch" href="https://i.ibb.co">
+    <link rel="preconnect" href="https://iili.io" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+    <script>
+      (function () {
+        // Pre-fetch edge-cached catalog immediately in parallel with CSS/JS parsing
+        window.__earlyContentPromise = fetch('/api/public-content')
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .catch(function () { return null; });
+        // Preload first cached hero image so the banner downloads before modules finish loading
+        try {
+          var raw = localStorage.getItem('rajabsynic_cached_content');
+          if (raw) {
+            var list = JSON.parse(raw);
+            if (Array.isArray(list)) {
+              var hero = list.find(function (i) { return i && i.category === 'tanzania-games' && i.image; });
+              if (hero && hero.image) {
+                var imgUrl = hero.image;
+                if (imgUrl.indexOf('http') === 0 && imgUrl.indexOf('wsrv.nl') === -1) {
+                  imgUrl = 'https://wsrv.nl/?url=' + encodeURIComponent(imgUrl) + '&w=800&q=80&output=webp';
+                }
+                var link = document.createElement('link');
+                link.rel = 'preload';
+                link.as = 'image';
+                link.href = imgUrl;
+                document.head.appendChild(link);
+              }
+            }
+          }
+        } catch (_) {}
+      })();
+    </script>
     <meta name="description" content="Stream movies, games, live TV na zaidi - RAJABSYNIC">
     <meta name="theme-color" content="#00ff00">
     <meta name="google-site-verification" content="V4tjCWdqUhOY6n4F9FlHQircx65fOjQQA18F08UWD5s" />
@@ -133,7 +169,7 @@
     </style>
     
     <!-- SweetAlert2 for beautiful alerts -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11" defer></script>
 </head>
 
 <body>
@@ -458,7 +494,7 @@
 
     <!-- Scripts -->
     <script type="module" src="scripts/payment.js?v=2"></script>
-    <script type="module" src="scripts/app.js?v=27"></script>
+    <script type="module" src="scripts/app.js?v=28"></script>
     <script type="module" src="scripts/ai-chat.js?v=15"></script>
     
     <!-- Error Detection -->

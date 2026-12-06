@@ -154,7 +154,7 @@ class Router {
         }
         container.innerHTML = results.map(item => `
             <div class="media-card" onclick='window.app.router.navigate("details", "${item.id}"); window.app.router.toggleSearch();'>
-                <img src="${item.image}" class="poster" loading="lazy" decoding="async" alt="${item.title}">
+                <img src="${this.getOptimizedImageUrl(item.image, 320, 75)}" data-orig="${item.image || ''}" class="poster" loading="lazy" decoding="async" alt="${(item.title || '').replace(/"/g, '&quot;')}" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'/assets/hero-avengers.jpg';}">
                 <div class="media-info">
                     <div class="media-title">${item.title}</div>
                     <div class="media-cat">${item.category === 'free-games' ? 'games' : item.category.replace(/-/g, ' ')}</div>
@@ -163,8 +163,38 @@ class Router {
         `).join('');
     }
 
+    getOptimizedImageUrl(url, width = 320, quality = 75) {
+        if (!url || typeof url !== 'string') return '/assets/hero-avengers.jpg';
+        const trimmed = url.trim();
+        if (!trimmed) return '/assets/hero-avengers.jpg';
+        if (
+            trimmed.startsWith('data:') ||
+            trimmed.startsWith('blob:') ||
+            trimmed.startsWith('/') ||
+            trimmed.includes('wsrv.nl')
+        ) {
+            return trimmed;
+        }
+        if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+            return `https://wsrv.nl/?url=${encodeURIComponent(trimmed)}&w=${width}&q=${quality}&output=webp`;
+        }
+        return trimmed;
+    }
+
     async ensureContent() {
         if (this.cachedContent.length === 0) {
+            if (window.__earlyContentPromise) {
+                try {
+                    const fastItems = await window.__earlyContentPromise;
+                    if (Array.isArray(fastItems) && fastItems.length > 0) {
+                        this.cachedContent = fastItems;
+                        try {
+                            localStorage.setItem('rajabsynic_cached_content', JSON.stringify(fastItems));
+                        } catch (_) {}
+                        return this.cachedContent;
+                    }
+                } catch (_) {}
+            }
             this.cachedContent = await api.getContent();
         }
         return this.cachedContent;
@@ -172,9 +202,13 @@ class Router {
 
     async showHome() {
         await this.ensureContent();
+        const sig = this.cachedContent.length + ':' + this.cachedContent.map(i => `${i.id}|${i.image || ''}|${i.title || ''}`).join(',');
+        if (this._lastHomeRenderSig !== sig) {
+            this._lastHomeRenderSig = sig;
+            this.renderSections();
+            this.renderSlider();
+        }
         await this.loadCustomCategories();
-        this.renderSections();
-        this.renderSlider();
         this.initCategoryFilter();
     }
 
@@ -302,7 +336,12 @@ class Router {
             const isActive = index === 0;
             const isFree = item.isFree === true || !item.price || item.price == 0;
             const priceText = isFree ? 'BURE' : `Tsh ${Number(item.price).toLocaleString()}`;
-            const imageUrl = item.image ? item.image.replace('300x450', '800x600') : '/assets/hero-avengers.jpg';
+            const rawImageUrl = item.image ? item.image.replace('300x450', '800x600') : '/assets/hero-avengers.jpg';
+            const optImageUrl = this.getOptimizedImageUrl(rawImageUrl, 800, 80);
+            const eagerLoad = index < 2;
+            const srcAttr = eagerLoad
+                ? `src="${optImageUrl}" loading="eager" ${index === 0 ? 'fetchpriority="high"' : ''}`
+                : `data-src="${optImageUrl}" loading="lazy"`;
 
             slideHTML += `
                 <div class="hero-slide ${isActive ? 'active' : ''}" 
@@ -310,7 +349,7 @@ class Router {
                      role="button"
                      tabindex="0"
                      aria-label="${(item.title || 'Game').replace(/"/g, '&quot;')}">
-                    <img src="${imageUrl}" class="hero-slide-bg" alt="${(item.title || 'Banner').replace(/"/g, '&quot;')}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async" onerror="this.src='/assets/hero-avengers.jpg'">
+                    <img ${srcAttr} data-orig="${rawImageUrl}" class="hero-slide-bg" alt="${(item.title || 'Banner').replace(/"/g, '&quot;')}" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'/assets/hero-avengers.jpg';}">
                     <div class="hero-slider-overlay">
                         <div class="hero-slide-content">
                             <h2 class="hero-slide-title">${item.title || ''}</h2>
@@ -384,12 +423,25 @@ class Router {
         this.startSlideTimer();
     }
 
+    _hydrateSlideImg(slideEl) {
+        if (!slideEl) return;
+        const img = slideEl.querySelector('img[data-src]');
+        if (img && img.dataset.src) {
+            img.src = img.dataset.src;
+            img.removeAttribute('data-src');
+        }
+    }
+
     goToSlide(n) {
         const slides = document.querySelectorAll('.hero-slide');
         const dots = document.querySelectorAll('.hero-dot');
         const dotsContainer = document.getElementById('hero-slider-dots');
         if (slides.length === 0) return;
         this.currentSlide = (n + slides.length) % slides.length;
+        // Pre-hydrate active + adjacent slides cleanly
+        this._hydrateSlideImg(slides[this.currentSlide]);
+        this._hydrateSlideImg(slides[(this.currentSlide + 1) % slides.length]);
+        this._hydrateSlideImg(slides[(this.currentSlide - 1 + slides.length) % slides.length]);
         slides.forEach((s, idx) => {
             if (idx === this.currentSlide) {
                 s.classList.add('active');
@@ -525,10 +577,10 @@ class Router {
     }
 
     renderSections() {
-        // Trending Section -> specifically Tanzania Games
+        // Trending Section -> specifically Tanzania Games (above the fold priority)
         const trendingContainer = document.getElementById('scroller-trending');
         const tanzaniaGames = this.sortTanzaniaGames(this.cachedContent.filter(i => i.category === 'tanzania-games'));
-        if (trendingContainer) trendingContainer.innerHTML = tanzaniaGames.map(item => this.createCard(item)).join('');
+        if (trendingContainer) trendingContainer.innerHTML = tanzaniaGames.map((item, idx) => this.createCard(item, { eager: idx < 4, highPriority: idx < 2 })).join('');
 
         // Games Section -> Paid Games
         const gamesContainer = document.getElementById('scroller-games');
@@ -540,10 +592,10 @@ class Router {
         const freeItems = this.cachedContent.filter(i => (i.isFree === true || !i.price || i.price == 0) && i.contentType === 'games' && i.category !== 'program-and-app');
         if (freeContainer) freeContainer.innerHTML = freeItems.map(item => this.createCard(item)).join('');
 
-        // Maleo Bus Mod Section
+        // Maleo Bus Mod Section (2nd visible row)
         const maleoBusModContainer = document.getElementById('scroller-maleo-bus-mod');
         const maleoBusModItems = this.cachedContent.filter(i => i.category === 'maleo-bus-mod');
-        if (maleoBusModContainer) maleoBusModContainer.innerHTML = maleoBusModItems.map(item => this.createCard(item)).join('');
+        if (maleoBusModContainer) maleoBusModContainer.innerHTML = maleoBusModItems.map((item, idx) => this.createCard(item, { eager: idx < 3 })).join('');
 
         // Maleo Bus Mod Multiplayer Section
         const maleoBusModMultiContainer = document.getElementById('scroller-maleo-bus-mod-multi');
@@ -576,11 +628,15 @@ class Router {
         if (programAndAppContainer) programAndAppContainer.innerHTML = programAndAppItems.map(item => this.createCard(item)).join('');
     }
 
-    createCard(item) {
+    createCard(item, opts = {}) {
         const isMovie = this.isMovieItem(item);
         const isFree = item.isFree;
         const isPaid = !isFree && item.price;
         const priceLabel = isFree ? '' : (isPaid ? `Tsh ${item.price}` : '');
+        const rawImg = item.image || '/assets/hero-avengers.jpg';
+        const thumbImg = this.getOptimizedImageUrl(rawImg, 320, 75);
+        const loadMode = opts.eager ? 'eager' : 'lazy';
+        const priorityAttr = opts.highPriority ? 'fetchpriority="high"' : '';
 
         let badgeHTML = '';
         if (isFree) {
@@ -601,7 +657,7 @@ class Router {
         return `
             <div class="media-card" onclick='event.preventDefault(); window.app.router.navigate("details", "${item.id}")'>
                 <div style="position:relative;">
-                    <img src="${item.image}" class="poster" loading="lazy" decoding="async" alt="${item.title}">
+                    <img src="${thumbImg}" data-orig="${rawImg}" class="poster" loading="${loadMode}" ${priorityAttr} decoding="async" alt="${(item.title || '').replace(/"/g, '&quot;')}" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'/assets/hero-avengers.jpg';}">
                 </div>
                 <div class="media-info">
                     <div class="media-title">${item.title}</div>
@@ -805,7 +861,7 @@ class Router {
 
                 <!-- Item Image Header -->
                 <div style="width:100%; max-height:320px; overflow:hidden; position:relative;">
-                    <img src="${item.image}" style="width:100%; height:100%; object-fit:cover; display:block;" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                    <img src="${this.getOptimizedImageUrl(item.image, 800, 80)}" data-orig="${item.image || ''}" style="width:100%; height:100%; object-fit:cover; display:block;" loading="eager" fetchpriority="high" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'';if(!this.src)this.style.display='none';}else{this.style.display='none';}">
                     <div style="position:absolute; inset:0; background:linear-gradient(to bottom, transparent 50%, #0d0d0d 100%);"></div>
                 </div>
 
@@ -1007,7 +1063,7 @@ class Router {
         // Thumbnail shown as header when no video
         const headerMedia = (!playerHTML.includes('iframe') && !playerHTML.includes('video') || playerHTML.includes('No Video Source'))
             ? `<div style="width:100%; max-height:320px; overflow:hidden; position:relative;">
-                <img src="${item.image}" style="width:100%; height:100%; object-fit:cover; display:block;" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                <img src="${this.getOptimizedImageUrl(item.image, 800, 80)}" data-orig="${item.image || ''}" style="width:100%; height:100%; object-fit:cover; display:block;" loading="eager" fetchpriority="high" decoding="async" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'';if(!this.src)this.style.display='none';}else{this.style.display='none';}">
                 <div style="position:absolute; inset:0; background:linear-gradient(to bottom, transparent 50%, #000 100%);"></div>
               </div>`
             : `<div class="video-container" style="position: sticky; top: 0; z-index: 10; background: #000;">
@@ -1994,13 +2050,14 @@ class Router {
                 ? `<div class="card-price-badge" style="background:rgba(0,255,128,0.2); border:1px solid #00ff80; color:#00ff80;"><ion-icon name="checkmark-circle"></ion-icon></div>`
                 : `<div class="card-price-badge" style="background:rgba(0,0,0,0.8); border:1px solid rgba(0,255,128,0.4); color:#00ff80;"><ion-icon name="lock-closed"></ion-icon></div>`);
 
-        const posterImg = item.image || item.poster || '/assets/hero-avengers.jpg';
+        const rawPosterImg = item.image || item.poster || '/assets/hero-avengers.jpg';
+        const posterImg = this.getOptimizedImageUrl(rawPosterImg, 320, 75);
         const displayCat = (item.category || 'Movie').replace(/-/g, ' ');
 
         return `
             <div class="media-card movie-card-item" onclick='event.preventDefault(); window.app.router.navigate("details", "${item.id}")'>
                 <div style="position:relative; aspect-ratio: 2/3; border-radius: 10px; overflow:hidden; background:#141721;">
-                    <img src="${posterImg}" class="poster" loading="lazy" decoding="async" alt="${item.title}" style="width:100%; height:100%; object-fit:cover;" onerror="this.onerror=null; this.src='/assets/hero-avengers.jpg';">
+                    <img src="${posterImg}" data-orig="${rawPosterImg}" class="poster" loading="lazy" decoding="async" alt="${(item.title || '').replace(/"/g, '&quot;')}" style="width:100%; height:100%; object-fit:cover;" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'/assets/hero-avengers.jpg';}else{this.onerror=null;this.src='/assets/hero-avengers.jpg';}">
                     <div style="position:absolute; top:8px; right:8px;">${badgeHTML}</div>
                     <div style="position:absolute; bottom:0; left:0; right:0; height:45%; background:linear-gradient(to top, rgba(0,0,0,0.85), transparent); pointer-events:none;"></div>
                 </div>
@@ -3086,13 +3143,20 @@ const app = {
             console.log('Referral code saved:', refCode);
         }
 
+        const getSig = (arr) => {
+            if (!Array.isArray(arr) || arr.length === 0) return '';
+            return arr.length + ':' + arr.map(i => `${i.id}|${i.image || ''}|${i.title || ''}|${i.price || ''}|${i.category || ''}`).sort().join(',');
+        };
+
         // 🚀 INSTANT LOAD: Attempt to load previously cached content immediately
+        let renderedSig = '';
         try {
             const savedCache = localStorage.getItem('rajabsynic_cached_content');
             if (savedCache) {
                 const parsedContent = JSON.parse(savedCache);
                 if (parsedContent && parsedContent.length > 0) {
                     this.router.cachedContent = parsedContent;
+                    renderedSig = getSig(parsedContent);
                     if (this.router.currentRoute === 'home') {
                         this.router.renderSlider();
                         this.router.renderSections();
@@ -3103,11 +3167,17 @@ const app = {
             console.error('Failed to load cached content', e);
         }
 
-        // 🟢 REAL-TIME CONTENT LISTENER (Will silently update the UI when data arrives)
+        // 🟢 REAL-TIME CONTENT LISTENER (Only re-render DOM if content actually changed so downloading images are never interrupted!)
         api.listenToContent((content) => {
+            const newSig = getSig(content);
+            const changed = newSig !== renderedSig;
             this.router.cachedContent = content;
+            if (!changed) return;
+            renderedSig = newSig;
+            this.router._lastHomeRenderSig = '';
             // Re-render UI dynamically based on the current view
             if (this.router.currentRoute === 'home') {
+                this.router._lastHomeRenderSig = content.length + ':' + content.map(i => `${i.id}|${i.image || ''}|${i.title || ''}`).join(',');
                 this.router.renderSections();
                 this.router.renderSlider();
             } else if (this.router.currentRoute === 'details' && this.router.currentDetailsId) {

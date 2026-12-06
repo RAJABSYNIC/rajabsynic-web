@@ -524,8 +524,20 @@ app.get('/api/public-categories', async (req, res) => {
     if (!fsdb) return res.json([]);
     try {
         const snap = await fsdb.collection('categories').get();
-        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
         res.json(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    } catch (e) {
+        res.json([]);
+    }
+});
+
+// GET /api/public-content
+// Edge-cached fast catalog endpoint so new visitors load home cards instantly without waiting for client Firestore SDK.
+app.get('/api/public-content', async (req, res) => {
+    try {
+        const items = await getCatalogItems();
+        res.setHeader('Cache-Control', 'public, max-age=60, s-maxage=180, stale-while-revalidate=600');
+        res.json(items || []);
     } catch (e) {
         res.json([]);
     }
@@ -1752,7 +1764,7 @@ let MEMORY_CATALOG_TIME = 0;
 
 async function getCatalogItems() {
     const now = Date.now();
-    if (MEMORY_CATALOG && MEMORY_CATALOG.length > 0 && (now - MEMORY_CATALOG_TIME < 10 * 60 * 1000)) {
+    if (MEMORY_CATALOG && MEMORY_CATALOG.length > 0 && (now - MEMORY_CATALOG_TIME < 3 * 60 * 1000)) {
         return MEMORY_CATALOG;
     }
 
