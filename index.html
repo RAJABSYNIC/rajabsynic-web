@@ -224,6 +224,7 @@
                 <button class="cat-pill" data-cat="maleo-map-mod">Maleo Map Mod</button>
                 <button class="cat-pill" data-cat="ets-2-mod-bus">ETS 2 Mod Bus</button>
                 <button class="cat-pill" data-cat="games">PPSSPP Games</button>
+                <button class="cat-pill" data-cat="apk-games">APK Games</button>
                 <button class="cat-pill" data-cat="free">Free Games</button>
                 <button class="cat-pill" data-cat="program-and-app">Program and App</button>
                 <button class="cat-pill" data-cat="movies">Movies</button>
@@ -264,6 +265,13 @@
             <div class="media-scroller" id="scroller-games">
                 <!-- Items injected here -->
             </div>
+
+            <!-- APK Games Section -->
+            <div class="section-header">
+                <div class="section-title">APK Games</div>
+                <div class="see-all" onclick="app.router.navigate('category', 'apk-games')">See All</div>
+            </div>
+            <div class="media-scroller" id="scroller-apk-games"></div>
 
             <!-- Maleo Bus Skin Section -->
             <div class="section-header">
@@ -494,7 +502,7 @@
 
     <!-- Scripts -->
     <script type="module" src="scripts/payment.js?v=2"></script>
-    <script type="module" src="scripts/app.js?v=29"></script>
+    <script type="module" src="scripts/app.js?v=30"></script>
     <script type="module" src="scripts/ai-chat.js?v=15"></script>
     
     <!-- Error Detection -->

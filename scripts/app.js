@@ -228,7 +228,7 @@ class Router {
 
         // Append pills for custom categories added by admin.
         // Skip built-in slugs, and hide categories that have no content.
-        const builtinCats = ['movies', 'free-games', 'Connection', 'X-Video',
+        const builtinCats = ['movies', 'free-games', 'apk-games', 'Connection', 'X-Video',
             'tanzania-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin',
             'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app', 'games', 'free', 'all'];
         const hasContent = (id) => (this.cachedContent || []).some(i => i.category === id);
@@ -399,6 +399,7 @@ class Router {
             'maleo-map-mod': 'Maleo Map Mod',
             'ets-2-mod-bus': 'ETS 2 Mod Bus',
             'free-games': 'PPSSPP Games',
+            'apk-games': 'APK Games',
             'free-games-all': 'Free Games',
             'free': 'Free Games',
             'program-and-app': 'Program & App',
@@ -587,6 +588,11 @@ class Router {
         const gamesItems = this.cachedContent.filter(i => i.category === 'free-games' && (i.isFree !== true && i.price > 0));
         if (gamesContainer) gamesContainer.innerHTML = gamesItems.map(item => this.createCard(item)).join('');
 
+        // APK Games Section
+        const apkGamesContainer = document.getElementById('scroller-apk-games');
+        const apkGamesItems = this.cachedContent.filter(i => i.category === 'apk-games');
+        if (apkGamesContainer) apkGamesContainer.innerHTML = apkGamesItems.map(item => this.createCard(item)).join('');
+
         // Free Games Section -> specifically Free Games category
         const freeContainer = document.getElementById('scroller-free');
         const freeItems = this.cachedContent.filter(i => (i.isFree === true || !i.price || i.price == 0) && i.contentType === 'games' && i.category !== 'program-and-app');
@@ -703,6 +709,7 @@ class Router {
         let catName = catId;
         if (catId === 'tanzania-games') catName = 'Tanzania Games';
         if (catId === 'free-games') catName = 'PPSSPP Games';
+        if (catId === 'apk-games') catName = 'APK Games';
         if (catId === 'free-games-all') catName = 'Free Games';
         if (catId === 'maleo-bus-mod') catName = 'Maleo Bus Mod';
         if (catId === 'maleo-bus-mod-multi') catName = 'Maleo Bus Mod (Multiplayer)';
@@ -934,7 +941,7 @@ class Router {
         let playerHTML = '';
 
         // 1. Detect if this is a game/downloadable item (not a stream)
-        const gameCategories = ['tanzania-games', 'free-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'];
+        const gameCategories = ['tanzania-games', 'free-games', 'apk-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'];
         const isGameItem = item.contentType === 'games' || (!item.contentType && gameCategories.includes(item.category));
 
         // For games: movieLink is a download URL, NOT a stream — keep it out of the player
@@ -1603,7 +1610,7 @@ class Router {
         ];
         if (movieCats.includes(cat)) return true;
 
-        const isGame = item.contentType === 'games' || ['tanzania-games', 'free-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(item.category);
+        const isGame = item.contentType === 'games' || ['tanzania-games', 'free-games', 'apk-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(item.category);
         const isAdult = item.contentType === 'adult' || item.isAdult || ['adult', 'Connection', 'X-Video'].includes(item.category);
         const isLive = item.contentType === 'live' || item.category === 'Live TV' || item.category === 'live';
 

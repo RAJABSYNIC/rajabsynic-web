@@ -389,7 +389,7 @@
 
                 // Filtering Logic: Prioritize 'contentType' (new field), fallback to 'category' (legacy)
                 const isLive = (i) => i.contentType === 'live';
-                const isGame = (i) => i.contentType === 'games' || (!i.contentType && ['tanzania-games', 'free-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(i.category));
+                const isGame = (i) => i.contentType === 'games' || (!i.contentType && ['tanzania-games', 'free-games', 'apk-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(i.category));
                 const isAdult = (i) => i.contentType === 'adult' || i.isAdult;
 
                 if (type === 'movies') {
@@ -500,6 +500,7 @@
                     catSelect.innerHTML = `
                         <option value="tanzania-games">Tanzania Games</option>
                         <option value="free-games">PPSSPP Games</option>
+                        <option value="apk-games">APK Games</option>
                         <option value="maleo-bus-mod">Maleo Bus Mod</option>
                         <option value="maleo-bus-mod-multi">Maleo Bus Mod (Multiplayer)</option>
                         <option value="maleo-bus-skin">Maleo Bus Skin</option>
@@ -528,7 +529,7 @@
                 // Append custom categories (added via "+ Add New Category") for games,
                 // skipping slugs that already exist as built-in options or are unused
                 if (context === 'games' && this.customCategories && this.customCategories.length) {
-                    const builtinSlugs = ['tanzania-games', 'free-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app', 'Connection', 'X-Video', 'movies'];
+                    const builtinSlugs = ['tanzania-games', 'free-games', 'apk-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app', 'Connection', 'X-Video', 'movies'];
                     this.customCategories.forEach(c => {
                         if (builtinSlugs.includes(c.id)) return;
                         const opt = document.createElement('option');
@@ -1352,7 +1353,7 @@
                     if (i.contentType === 'games') return true;
                     if (i.contentType === 'movies' || isAdult(i) || isLive(i)) return false;
                     const cat = (i.category || '').toLowerCase();
-                    return ['tanzania-games', 'free-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(i.category) ||
+                    return ['tanzania-games', 'free-games', 'apk-games', 'maleo-bus-mod', 'maleo-bus-mod-multi', 'maleo-bus-skin', 'maleo-map-mod', 'ets-2-mod-bus', 'program-and-app'].includes(i.category) ||
                            cat.includes('game') || cat.includes('mod') || cat.includes('maleo') || cat.includes('ets') || cat.includes('bus');
                 };
 

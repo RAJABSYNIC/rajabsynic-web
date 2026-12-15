@@ -1826,8 +1826,8 @@ function getItemType(item) {
     if (cat === 'maleo-bus-skin' || title.includes('skin')) return 'mod-skin';
     if (cat === 'maleo-bus-mod' || cat === 'maleo-bus-mod-multi' || cat === 'ets-2-mod-bus') return 'mod-bus';
 
-    // Standalone Games (Tanzania Games, Free Games, Games)
-    if (cat === 'tanzania-games' || cat === 'free-games' || cat === 'games' || type === 'game') {
+    // Standalone Games (Tanzania Games, Free Games, APK Games, Games)
+    if (cat === 'tanzania-games' || cat === 'free-games' || cat === 'apk-games' || cat === 'games' || type === 'game') {
         return 'game';
     }
 
@@ -1837,7 +1837,7 @@ function getItemType(item) {
 function isStandaloneGame(item) {
     if (!item) return false;
     const cat = (item.category || '').toLowerCase();
-    return cat === 'tanzania-games' || cat === 'free-games' || cat === 'games';
+    return cat === 'tanzania-games' || cat === 'free-games' || cat === 'apk-games' || cat === 'games';
 }
 
 function isModBus(item) {
@@ -2154,7 +2154,7 @@ async function getCatalogSummary() {
     }
 
     const tanzaniaGames = items.filter(i => (i.category || '').toLowerCase() === 'tanzania-games');
-    const freeGames = items.filter(i => (i.category || '').toLowerCase() === 'free-games' || (i.category || '').toLowerCase() === 'games');
+    const freeGames = items.filter(i => (i.category || '').toLowerCase() === 'free-games' || (i.category || '').toLowerCase() === 'apk-games' || (i.category || '').toLowerCase() === 'games');
     const busMods = items.filter(i => isModBus(i));
     const mapMods = items.filter(i => isModMap(i));
     const movies = items.filter(i => getItemType(i) === 'movie');
@@ -3367,7 +3367,7 @@ ${relevantMatches.map(i => {
     const cat = (i.category || '').toLowerCase();
     let typeLabel = '';
     if (cat === 'tanzania-games') typeLabel = 'MCHEZO (TANZANIA GAME - Mchezo Kamili)';
-    else if (cat === 'free-games' || cat === 'games') typeLabel = 'MCHEZO (GAME - Mchezo Kamili)';
+    else if (cat === 'free-games' || cat === 'apk-games' || cat === 'games') typeLabel = 'MCHEZO (GAME - Mchezo Kamili)';
     else if (isModBus(i)) typeLabel = 'MOD YA BASI (MALEO BUS MOD - Sio Mchezo Kamili)';
     else if (isModMap(i)) typeLabel = 'MOD YA RAMANI (MALEO MAP MOD - Sio Mchezo Kamili)';
     else if (isModSkin(i)) typeLabel = 'SKIN YA BASI (MALEO BUS SKIN - Sio Mchezo Kamili)';
