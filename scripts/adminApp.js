@@ -499,7 +499,7 @@
                     multiLinks.style.display = 'block';
                     catSelect.innerHTML = `
                         <option value="tanzania-games">Tanzania Games</option>
-                        <option value="free-games">Games</option>
+                        <option value="free-games">PPSSPP Games</option>
                         <option value="maleo-bus-mod">Maleo Bus Mod</option>
                         <option value="maleo-bus-mod-multi">Maleo Bus Mod (Multiplayer)</option>
                         <option value="maleo-bus-skin">Maleo Bus Skin</option>

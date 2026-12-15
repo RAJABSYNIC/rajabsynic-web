@@ -157,7 +157,7 @@ class Router {
                 <img src="${this.getOptimizedImageUrl(item.image, 320, 75)}" data-orig="${item.image || ''}" class="poster" loading="lazy" decoding="async" alt="${(item.title || '').replace(/"/g, '&quot;')}" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src=this.dataset.orig||'/assets/hero-avengers.jpg';}">
                 <div class="media-info">
                     <div class="media-title">${item.title}</div>
-                    <div class="media-cat">${item.category === 'free-games' ? 'games' : item.category.replace(/-/g, ' ')}</div>
+                    <div class="media-cat">${item.category === 'free-games' ? 'PPSSPP Games' : item.category.replace(/-/g, ' ')}</div>
                 </div>
             </div>
         `).join('');
@@ -398,7 +398,7 @@ class Router {
             'maleo-bus-skin': 'Maleo Bus Skin',
             'maleo-map-mod': 'Maleo Map Mod',
             'ets-2-mod-bus': 'ETS 2 Mod Bus',
-            'free-games': 'Games',
+            'free-games': 'PPSSPP Games',
             'free-games-all': 'Free Games',
             'free': 'Free Games',
             'program-and-app': 'Program & App',
@@ -662,7 +662,7 @@ class Router {
                 <div class="media-info">
                     <div class="media-title">${item.title}</div>
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
-                        <div class="media-cat" style="margin:0;">${item.category === 'free-games' ? 'games' : item.category.replace(/-/g, ' ')}</div>
+                        <div class="media-cat" style="margin:0;">${item.category === 'free-games' ? 'PPSSPP Games' : item.category.replace(/-/g, ' ')}</div>
                         ${badgeHTML}
                     </div>
                 </div>
@@ -702,7 +702,7 @@ class Router {
 
         let catName = catId;
         if (catId === 'tanzania-games') catName = 'Tanzania Games';
-        if (catId === 'free-games') catName = 'Games';
+        if (catId === 'free-games') catName = 'PPSSPP Games';
         if (catId === 'free-games-all') catName = 'Free Games';
         if (catId === 'maleo-bus-mod') catName = 'Maleo Bus Mod';
         if (catId === 'maleo-bus-mod-multi') catName = 'Maleo Bus Mod (Multiplayer)';
@@ -871,7 +871,7 @@ class Router {
                     
                     <!-- Aina ya Content, Version na Size -->
                     <div style="margin-bottom:20px; display:flex; gap:10px; flex-wrap:wrap;">
-                        <span style="background:#1f2937; color:#22c55e; padding:6px 14px; border-radius:6px; font-size:0.85rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${item.category === 'free-games' ? 'MCHEZO' : (item.category || '').replace(/-/g, ' ').toUpperCase()}</span>
+                        <span style="background:#1f2937; color:#22c55e; padding:6px 14px; border-radius:6px; font-size:0.85rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${item.category === 'free-games' ? 'PPSSPP GAMES' : (item.category || '').replace(/-/g, ' ').toUpperCase()}</span>
                         ${item.version ? `<span style="background:#1f2937; color:#60a5fa; padding:6px 14px; border-radius:6px; font-size:0.85rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${item.version.toLowerCase().startsWith('v') ? item.version : 'v' + item.version}</span>` : ''}
                         ${item.size ? `<span style="background:#1f2937; color:#f472b6; padding:6px 14px; border-radius:6px; font-size:0.85rem; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${item.size}</span>` : ''}
                     </div>
@@ -1105,7 +1105,7 @@ class Router {
                     <!-- Jina la Content -->
                     <h1 style="font-size:1.7rem; font-weight:900; color:#fff; margin:0 0 10px; line-height:1.2; text-transform:uppercase; letter-spacing:-0.5px;">${item.title}</h1>
                     <div style="margin-bottom:20px; display:flex; gap:10px; flex-wrap:wrap;">
-                        <span style="background:#1f2937; color:#6b7280; padding:5px 12px; border-radius:5px; font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:1px;">${item.category === 'free-games' ? 'MCHEZO' : (item.category || '').replace(/-/g, ' ').toUpperCase()}</span>
+                        <span style="background:#1f2937; color:#6b7280; padding:5px 12px; border-radius:5px; font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:1px;">${item.category === 'free-games' ? 'PPSSPP GAMES' : (item.category || '').replace(/-/g, ' ').toUpperCase()}</span>
                         ${item.version ? `<span style="background:#1f2937; color:#60a5fa; padding:5px 12px; border-radius:5px; font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:1px;">${item.version.toLowerCase().startsWith('v') ? item.version : 'v' + item.version}</span>` : ''}
                         ${item.size ? `<span style="background:#1f2937; color:#f472b6; padding:5px 12px; border-radius:5px; font-size:0.78rem; font-weight:700; text-transform:uppercase; letter-spacing:1px;">${item.size}</span>` : ''}
                     </div>
