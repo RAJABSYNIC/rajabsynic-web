@@ -11,11 +11,26 @@
     }
   ],
   "routes": [
-    { "src": "/api/(.*)", "dest": "/server.js" },
-    { "src": "/admin/?", "dest": "/admin.html" },
-    { "src": "/sw.js", "dest": "/sw.js" },
-    { "src": "/manifest.json", "dest": "/manifest.json" },
-    { "src": "/.well-known/assetlinks.json", "dest": "/.well-known/assetlinks.json" },
+    {
+      "src": "/api/(.*)",
+      "dest": "/server.js"
+    },
+    {
+      "src": "/admin/?",
+      "dest": "/admin.html"
+    },
+    {
+      "src": "/sw.js",
+      "dest": "/sw.js"
+    },
+    {
+      "src": "/manifest.json",
+      "dest": "/manifest.json"
+    },
+    {
+      "src": "/.well-known/assetlinks.json",
+      "dest": "/.well-known/assetlinks.json"
+    },
     {
       "src": "/RAJABSYNIC.apk",
       "dest": "/RAJABSYNIC.apk",
@@ -24,6 +39,15 @@
         "Content-Disposition": "attachment; filename=\"RAJABSYNIC.apk\""
       }
     },
-    { "src": "/(.*)", "dest": "/$1" }
+    {
+      "src": "/(.*)",
+      "dest": "/$1"
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/reconcile-payments",
+      "schedule": "* * * * *"
+    }
   ]
 }

@@ -620,7 +620,7 @@ app.get('/api/subscription/check', async (req, res) => {
         // Self-heal: fully paid but NEVER received any subscription (webhook/poll missed). Expired subs are NOT re-granted.
         if (subs.empty && lastPayment && fullPrice > 0 && totalPaid >= fullPrice) {
             try {
-                await grantAccessForPayment({ ...lastPayment, id: lastPayment.order_id || lastPayment.id });
+                await grantAccessForPayment({ ...lastPayment, id: lastPayment.order_id || lastPayment.id, createdAt: new Date().toISOString() });
                 return res.json({ hasAccess: true, source: 'self-heal' });
             } catch (e) { console.error('self-heal error:', e.message); }
         }
@@ -1176,6 +1176,87 @@ app.get('/api/payment/status/:orderId', async (req, res) => {
 });
 
 
+
+// GET /api/cron/reconcile-payments  (Vercel Cron, every minute)
+// 1) Asks the gateway about recent pending payments and completes them.
+// 2) Gives access to recent completed payments that still have no subscription.
+app.get('/api/cron/reconcile-payments', async (req, res) => {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== 'Bearer ' + secret) {
+        return res.status(401).json({ error: 'Unauthorized' });
+    }
+    if (!fsdb) return res.status(500).json({ error: 'DB not ready' });
+
+    const stats = { checkedPending: 0, completed: 0, failed: 0, granted: 0 };
+    try {
+        const cutoff = new Date(Date.now() - 24 * 3600000).toISOString();
+        const recent = await fsdb.collection('payments').where('createdAt', '>=', cutoff).get();
+
+        // Step 1: resolve pending payments with the gateway
+        const pendings = recent.docs.filter(d => String(d.data().status || '').toLowerCase() === 'pending').slice(0, 60);
+        for (const doc of pendings) {
+            const p = doc.data();
+            const orderId = doc.id;
+            stats.checkedPending++;
+            try {
+                let st = '';
+                if ((p.gateway || 'pressopay') === 'harakapay') {
+                    const key = process.env.HARAKAPAY_API_KEY || '';
+                    const r = await axios.get('https://harakapay.net/api/v1/status/' + orderId, { headers: { 'X-API-Key': key }, timeout: 6000 });
+                    st = String(r.data?.payment?.status || r.data?.status || '').toUpperCase();
+                } else if (PRESSSO_API_KEY && PRESSSO_API_SECRET) {
+                    const apiPath = '/api/v1/payments/' + orderId;
+                    const r = await axios.get(PRESSSO_BASE_URL + apiPath, { headers: { ...pressoAuthHeaders('GET', apiPath) }, timeout: 6000 });
+                    st = String(r.data?.status || '').toUpperCase();
+                }
+                if (st === 'COMPLETED' || st === 'SUCCESS') {
+                    await doc.ref.update({ status: 'completed', updatedAt: new Date().toISOString() });
+                    await grantAccessForPayment({ ...p, id: orderId });
+                    stats.completed++;
+                } else if (st === 'FAILED' || st === 'CANCELLED') {
+                    await doc.ref.update({ status: 'failed', updatedAt: new Date().toISOString() });
+                    stats.failed++;
+                }
+            } catch (e) { /* gateway hiccup: retry next minute */ }
+        }
+
+        // Step 2: completed payments without any subscription for that order
+        const done = recent.docs.filter(d => ['completed', 'success'].includes(String(d.data().status || '').toLowerCase())).slice(0, 200);
+        for (const doc of done) {
+            const p = doc.data();
+            const orderId = doc.id;
+            const userId = p.userId || p.uid;
+            if (!userId || !p.contentId) continue;
+            const byOrder = await fsdb.collection('subscriptions').where('orderId', '==', orderId).limit(1).get();
+            if (!byOrder.empty) continue;
+            const now = new Date();
+            const userSubs = await fsdb.collection('subscriptions').where('userId', '==', userId).where('contentId', '==', p.contentId).get();
+            let hasValid = false;
+            userSubs.forEach(x => { if (new Date(x.data().expiresAt) > now) hasValid = true; });
+            if (hasValid) continue;
+            const sum = await getPaidSummaryForCron(userId, p.contentId);
+            if (!sum.full) continue; // partial installment: wait for the rest
+            await grantAccessForPayment({ ...p, id: orderId, createdAt: new Date().toISOString() });
+            stats.granted++;
+        }
+        console.log('Reconcile done', JSON.stringify(stats));
+        res.json({ success: true, ...stats });
+    } catch (e) {
+        console.error('Reconcile error:', e.message);
+        res.status(500).json({ success: false, error: e.message, ...stats });
+    }
+});
+
+async function getPaidSummaryForCron(userId, contentId) {
+    const snap = await fsdb.collection('payments').where('userId', '==', userId).where('contentId', '==', contentId).where('status', 'in', ['completed', 'success']).get();
+    let paid = 0, fullPrice = 0;
+    snap.forEach(d => {
+        const p = d.data();
+        paid += Number(p.amount) || 0;
+        fullPrice = Math.max(fullPrice, Number(p.fullPrice) || Number(p.amount) || 0);
+    });
+    return { paid, fullPrice, full: fullPrice > 0 && paid >= fullPrice };
+}
 
 // POST /api/user-ping
 app.post('/api/user-ping', async (req, res) => {
