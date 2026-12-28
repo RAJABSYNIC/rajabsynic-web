@@ -609,10 +609,21 @@ app.get('/api/subscription/check', async (req, res) => {
             .where('status', 'in', ['completed', 'success'])
             .get();
         
-        let totalPaid = 0;
+        let totalPaid = 0, fullPrice = 0, lastPayment = null;
         payments.forEach(doc => {
-            totalPaid += (Number(doc.data().amount) || 0);
+            const pd = doc.data();
+            totalPaid += (Number(pd.amount) || 0);
+            fullPrice = Math.max(fullPrice, Number(pd.fullPrice) || Number(pd.amount) || 0);
+            if (!lastPayment || (pd.createdAt || '') >= (lastPayment.createdAt || '')) lastPayment = pd;
         });
+
+        // Self-heal: fully paid but NEVER received any subscription (webhook/poll missed). Expired subs are NOT re-granted.
+        if (subs.empty && lastPayment && fullPrice > 0 && totalPaid >= fullPrice) {
+            try {
+                await grantAccessForPayment({ ...lastPayment, id: lastPayment.order_id || lastPayment.id });
+                return res.json({ hasAccess: true, source: 'self-heal' });
+            } catch (e) { console.error('self-heal error:', e.message); }
+        }
 
         if (totalPaid > 0) {
             return res.json({ hasAccess: false, totalPaid });
