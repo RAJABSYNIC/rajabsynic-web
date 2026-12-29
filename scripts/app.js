@@ -856,6 +856,7 @@ class Router {
                     const sub = await api.checkSubscription(user.uid, item.id);
                     if (!sub.hasAccess && sub.totalPaid !== undefined) {
                         totalPaid = sub.totalPaid;
+                        if (totalPaid >= (item.price || 0)) totalPaid = 0; // Fully paid earlier but access expired: ask to pay again, not "MALIZIA 0"
                     }
                 }
             } catch(e) {}
@@ -1317,6 +1318,7 @@ class Router {
                 hasAdultAccess = sub.hasAccess;
                 if (!hasAdultAccess && sub.totalPaid !== undefined) {
                     totalPaid = sub.totalPaid;
+                    if (typeof ADULT_PRICE !== "undefined" && totalPaid >= ADULT_PRICE) totalPaid = 0; // Fully paid earlier but access expired: ask to pay again, not "MALIZIA 0"
                 }
                 
                 // Sync server access to local
@@ -1492,6 +1494,7 @@ class Router {
                         userHasLiveAccess = sub.hasAccess;
                         if (!userHasLiveAccess && sub.totalPaid !== undefined) {
                             totalPaid = sub.totalPaid;
+                            if (typeof livePrice !== "undefined" && totalPaid >= livePrice) totalPaid = 0; // Fully paid earlier but access expired: ask to pay again, not "MALIZIA 0"
                         }
                         
                         // Sync server access to local
