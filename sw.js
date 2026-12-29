@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rajabsynic-v41-pwa';
+const CACHE_NAME = 'rajabsynic-v42-pwa';
 const IMAGE_CACHE = 'rajabsynic-images-v1';
 const IMAGE_HOSTS = ['wsrv.nl', 'i.ibb.co', 'iili.io', 'files.catbox.moe'];
 const STATIC_ASSETS = [
